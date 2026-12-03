@@ -398,7 +398,7 @@ export default function ComboDetail({ combo, onBack, preloadedEvents, publicView
                       {eventTitle(event)}
                       {isMultiNight && (
                         <span style={{ marginLeft: 8, fontSize: 11, color: 'var(--orange)', fontWeight: 600 }}>
-                          × {group.count} nights
+                          × {group.count} {event.type === 'sport' ? 'games' : 'shows'}
                         </span>
                       )}
                     </div>

@@ -251,6 +251,20 @@ export default function Dashboard({ session }) {
     return `${weekday} ${rest}`
   }
 
+  // Multi-date series/residency on a card: "Fri 7–Sun 9" so overlapping
+  // events don't both read as a single night.
+  function dayRangeLabel(startStr, endStr, tripStart) {
+    const start = dayLabel(startStr, tripStart)
+    if (!endStr || endStr === startStr) return start
+    return `${start}–${dayLabel(endStr, startStr)}`
+  }
+
+  // What a repeated event counts as: a series is games, a residency is shows.
+  function repeatNoun(event, count) {
+    const noun = event.type === 'sport' ? 'game' : 'show'
+    return `${count} ${noun}${count === 1 ? '' : 's'}`
+  }
+
   // A combo counts as "new" for a few days after it was emailed in a digest.
   // alerted_at is stamped by send-combo-alerts; baseline combos have old stamps
   // (or null) so they never light up here.
@@ -622,19 +636,26 @@ export default function Dashboard({ session }) {
                       const existing = grouped.find(g => g.key === key)
                       if (existing) {
                         existing.count++
+                        existing.lastDate = event.event_date || existing.lastDate
                       } else {
-                        grouped.push({ key, event, count: 1 })
+                        grouped.push({ key, event, count: 1, lastDate: event.event_date })
                       }
                     }
                     const visible = grouped.slice(0, 3)
                     const hiddenCount = grouped.length - visible.length
+                    // Widen the date column for the whole card when any row
+                    // shows a range, so the pills still line up.
+                    const hasRange = visible.some(g => g.lastDate && g.lastDate !== g.event.event_date)
                     return (
                       <>
                         {visible.map((g, i) => (
                           <div key={i} className={styles.cardTeamRow}>
                             {g.event.event_date && (
-                              <span className={styles.cardEventDay}>
-                                {dayLabel(g.event.event_date, combo.start_date)}
+                              <span
+                                className={styles.cardEventDay}
+                                style={hasRange ? { minWidth: 74 } : undefined}
+                              >
+                                {dayRangeLabel(g.event.event_date, g.lastDate, combo.start_date)}
                               </span>
                             )}
                             <span
@@ -646,7 +667,7 @@ export default function Dashboard({ session }) {
                             <span className={styles.cardTeamName}>
                               {eventDescription(g.event)}
                               {g.count > 1 && (
-                                <span style={{ color: 'var(--text2)', fontWeight: 400 }}> · {g.count} nights</span>
+                                <span style={{ color: 'var(--text2)', fontWeight: 400 }}> · {repeatNoun(g.event, g.count)}</span>
                               )}
                             </span>
                           </div>
