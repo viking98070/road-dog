@@ -7,6 +7,7 @@ import styles from './Dashboard.module.css'
 import { isSpring, SPRING_COLOR, SPRING_LABEL } from '../lib/spring'
 import { isFestival, FESTIVAL_COLOR } from '../lib/festival'
 import { tripDrivingMiles } from '../lib/distance'
+import { followedBilling } from '../lib/showTitle'
 
 const TABS = [
   { key: 'sports_plus_shows', label: 'Sports + Shows' },
@@ -152,6 +153,8 @@ export default function Dashboard({ session }) {
     try { return new URLSearchParams(window.location.search).get('saved') === '1' } catch (_) { return false }
   })
   const [savedDismissed, setSavedDismissed] = useState(false)
+  // Names of the artists this fan follows, so shows lead with the act they picked.
+  const [follows, setFollows] = useState([])
   useEffect(() => {
     if (justSaved) {
       try { window.history.replaceState(null, '', window.location.pathname) } catch (_) { /* ignore */ }
@@ -186,10 +189,14 @@ export default function Dashboard({ session }) {
     if (error || !comboData) { setLoading(false); return }
 
     const allIds = [...new Set(comboData.flatMap(c => c.event_ids || []))]
-    const { data: eventData } = await supabase
-      .from('events')
-      .select('id, away_team, home_team, league_key, artist_name, type, event_date, parent_event, lineup, neutral_site, season_type, city, latitude, longitude')
-      .in('id', allIds)
+    const [{ data: eventData }, { data: showData }] = await Promise.all([
+      supabase
+        .from('events')
+        .select('id, away_team, home_team, league_key, artist_name, type, event_date, parent_event, lineup, neutral_site, season_type, city, latitude, longitude')
+        .in('id', allIds),
+      supabase.from('user_shows').select('artist_name').eq('user_id', session.user.id),
+    ])
+    setFollows((showData || []).map(s => s.artist_name))
 
     const eventMap = {}
     for (const e of (eventData || [])) eventMap[e.id] = e
@@ -336,11 +343,13 @@ export default function Dashboard({ session }) {
       return `${away} ${sep} ${home}`
     }
     if (event.parent_event) return event.parent_event
+    const billing = followedBilling(event, follows)
+    if (billing) return `${billing.main} ${billing.rest}`
     return event.artist_name || 'Untitled event'
   }
 
   if (selected) {
-    return <ComboDetail combo={selected} onBack={() => setSelected(null)} />
+    return <ComboDetail combo={selected} follows={follows} onBack={() => setSelected(null)} />
   }
 
   const newCount = combos.filter(isNew).length
@@ -665,7 +674,11 @@ export default function Dashboard({ session }) {
                               {categoryLabel(g.event)}
                             </span>
                             <span className={styles.cardTeamName}>
-                              {eventDescription(g.event)}
+                              {(() => {
+                                const billing = followedBilling(g.event, follows)
+                                if (!billing) return eventDescription(g.event)
+                                return <>{billing.main} <span style={{ color: 'var(--text2)', fontWeight: 400 }}>{billing.rest}</span></>
+                              })()}
                               {g.count > 1 && (
                                 <span style={{ color: 'var(--text2)', fontWeight: 400 }}> · {repeatNoun(g.event, g.count)}</span>
                               )}

@@ -8,6 +8,7 @@ import { legMiles } from '../lib/distance'
 import { startTimeLabel } from '../lib/startTime'
 import { nearestAirport, milesBetween } from '../lib/airports'
 import { CITY_COORDS } from '../components/StepCity'
+import { followedBilling } from '../lib/showTitle'
 import ShareImage from '../components/ShareImage'
 import { useNavigate } from 'react-router-dom'
 
@@ -88,7 +89,7 @@ const SHARE_UTM = 'utm_source=share&utm_medium=friend&utm_campaign=trip-share'
 // Trip detail. Also renders the public shared-trip page (#18) with
 // publicView + preloadedEvents: no app nav or back button, a Road Dog bar
 // with "Find my trips", and a sign-up nudge at the bottom.
-export default function ComboDetail({ combo, onBack, preloadedEvents, publicView = false }) {
+export default function ComboDetail({ combo, onBack, preloadedEvents, publicView = false, follows }) {
   const navigate = useNavigate()
   const [events, setEvents] = useState(preloadedEvents || [])
   const [loading, setLoading] = useState(!preloadedEvents)
@@ -192,12 +193,16 @@ export default function ComboDetail({ combo, onBack, preloadedEvents, publicView
       const sep = event.neutral_site ? 'vs' : '@'
       return <>{away} <span>{sep}</span> {home}</>
     }
+    const billing = followedBilling(event, follows)
+    if (billing) return <>{billing.main} <span>{billing.rest}</span></>
     return event.artist_name || 'Untitled event'
   }
 
   function lineupPreview(event) {
     if (!event.lineup || event.lineup.length === 0) return null
+    const billing = followedBilling(event, follows)
     const others = event.lineup.filter(name =>
+      !(billing && billing.acts.includes(name)) &&
       (name || '').toLowerCase() !== (event.artist_name || '').toLowerCase() &&
       (name || '').toLowerCase() !== (event.parent_event || '').toLowerCase()
     )
@@ -288,6 +293,8 @@ export default function ComboDetail({ combo, onBack, preloadedEvents, publicView
     const titleFor = e => {
       if (e.league_key === 'marquee') return e.artist_name || 'Marquee Event'
       if (e.type === 'sport') return `${e.away_team || 'TBD'} ${e.neutral_site ? 'vs' : '@'} ${e.home_team || 'TBD'}`
+      const billing = followedBilling(e, follows)
+      if (billing) return `${billing.main} ${billing.rest}`
       return e.artist_name || 'Event'
     }
     const groups = groupEvents(events)

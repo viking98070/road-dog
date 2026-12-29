@@ -7,6 +7,7 @@ import SaveTrips from '../components/SaveTrips'
 import styles from './Onboarding.module.css'
 import { isSpring, SPRING_COLOR, SPRING_LABEL } from '../lib/spring'
 import { isFestival, FESTIVAL_COLOR } from '../lib/festival'
+import { followedBilling } from '../lib/showTitle'
 
 // Onboarding (#21): pick first, sign up last.
 //   1. Teams  →  2. Shows (optional)  →  3. "We found N trips" + save with email
@@ -31,6 +32,8 @@ function tag(e) {
 function describe(e) {
   if (e.league_key === 'marquee') return e.artist_name || 'Marquee event'
   if (e.type === 'sport') return `${e.away_team || 'TBD'} ${e.neutral_site ? 'vs' : '@'} ${e.home_team || 'TBD'}`
+  const billing = followedBilling(e, e.follows)
+  if (billing) return `${billing.main} ${billing.rest}`
   return e.parent_event || e.artist_name || 'Event'
 }
 function fmtDay(d) {
@@ -306,7 +309,8 @@ export default function Onboarding({ session }) {
     }
 
     // Load what we found for the payoff screen.
-    const EVENT_COLS = 'id, away_team, home_team, away_school, home_school, league_key, artist_name, type, event_date, parent_event, neutral_site, city, state, season_type'
+    const EVENT_COLS = 'id, away_team, home_team, away_school, home_school, league_key, artist_name, type, event_date, parent_event, lineup, neutral_site, city, state, season_type'
+    const showNames = allShows.map(x => (typeof x === 'string' ? x : x.name)).filter(Boolean)
     let combos = []
     let top = []
     let upcoming = []
@@ -322,7 +326,7 @@ export default function Onboarding({ session }) {
       const ids = [...new Set(comboData.slice(0, 40).flatMap(c => c.event_ids || []))].slice(0, 300)
       const { data: evs } = await supabase.from('events').select(EVENT_COLS).in('id', ids)
       const byId = {}
-      for (const e of evs || []) byId[e.id] = e
+      for (const e of evs || []) byId[e.id] = { ...e, follows: showNames }
       combos = comboData.map(c => ({
         ...c,
         events: (c.event_ids || []).map(id => byId[id]).filter(Boolean).sort((a, b) => a.event_date.localeCompare(b.event_date)),
@@ -331,7 +335,6 @@ export default function Onboarding({ session }) {
     } else {
       // No trips: show their artists' next shows and their teams' next road games instead.
       const today = todayStr()
-      const showNames = allShows.map(x => (typeof x === 'string' ? x : x.name)).filter(Boolean)
       const pro = selectedTeams.filter(t => !COLLEGE.includes(t.league)).map(t => t.name)
       const schools = selectedTeams.filter(t => COLLEGE.includes(t.league))
         .flatMap(t => [t.name, t.name.replace(/ St\.$/, ' State')])
